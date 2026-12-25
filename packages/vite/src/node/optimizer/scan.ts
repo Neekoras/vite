@@ -471,12 +471,10 @@ function rolldownScanPlugin(
       const type = typeMatch && (typeMatch[1] || typeMatch[2] || typeMatch[3])
       const langMatch = langRE.exec(openTag)
       const lang = langMatch && (langMatch[1] || langMatch[2] || langMatch[3])
-      // skip non type module script
-      if (isHtml && type !== 'module') {
-        continue
-      }
-      // skip type="application/ld+json" and other non-JS types
-      if (
+      if (isHtml) {
+        if (type?.toLowerCase() !== 'module') continue
+      } else if (
+        // Skip type="application/ld+json" and other non-JS types
         type &&
         !(
           type.includes('javascript') ||

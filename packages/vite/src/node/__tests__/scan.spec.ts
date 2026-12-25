@@ -302,6 +302,26 @@ test('top-level input is used as the entry for dep scanning', async (ctx) => {
   expect(scanResult.deps).toHaveProperty('vue')
 })
 
+test('scan matches HTML module script types case-insensitively without trimming', async (ctx) => {
+  const server = await createServer({
+    configFile: false,
+    logLevel: 'error',
+    root: path.join(import.meta.dirname, 'fixtures', 'input-option'),
+    input: 'module.html',
+  })
+  ctx.onTestFinished(() => server.close())
+
+  const { cancel, result } = scanImports(
+    devToScanEnvironment(server.environments.client),
+  )
+  ctx.onTestFinished(cancel)
+
+  await expect(result).resolves.toStrictEqual({
+    deps: { vue: expect.any(String) },
+    missing: {},
+  })
+})
+
 test('top-level input can be resolved by a plugin for dep scanning', async (ctx) => {
   const root = path.join(import.meta.dirname, 'fixtures', 'input-option')
   const input = 'virtual:entry'

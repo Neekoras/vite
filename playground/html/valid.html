@@ -9,6 +9,11 @@
 <div id="no-quotes-on-attr">No quotes on Attr</div>
 <script type="module" src=/valid.js></script>
 
+<div id="mixed-case-module"></div>
+<script type="MoDuLe">
+  document.querySelector('#mixed-case-module').textContent = import.meta.env.VITE_STRING
+</script>
+
 <svg>
   <!-- attr with prefix -->
   <use xlink:href="/sprite.svg#svg"></use>

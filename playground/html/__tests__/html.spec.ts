@@ -467,6 +467,7 @@ describe('Valid HTML', () => {
       'No quotes on Attr working',
     )
 
+    expect(await page.textContent('#mixed-case-module')).toBe('string')
     expect(await getColor('#duplicated-attrs')).toBe('green')
   })
 })
