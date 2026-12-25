@@ -439,6 +439,16 @@ export function getCssFilesForChunk(
   return filteredFiles
 }
 
+// The transform also visits inert template contents and noscript markup.
+function isActiveScript(node: DefaultTreeAdapterMap['element']): boolean {
+  let parent = node.parentNode
+  while (parent && nodeIsElement(parent)) {
+    if (parent.nodeName === 'noscript') return false
+    parent = parent.parentNode
+  }
+  return parent?.nodeName === '#document'
+}
+
 /**
  * Compiles index.html into an entry js module
  */
@@ -451,7 +461,9 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
   preHooks.push(htmlEnvHook(config))
   postHooks.push(injectNonceAttributeTagHook(config))
   postHooks.push(postImportMapHook(config))
-  const processedHtml = perEnvironmentState(() => new Map<string, string>())
+  const processedHtml = perEnvironmentState(
+    () => new Map<string, { html: string; scriptOffset?: number }>(),
+  )
 
   const isExcludedUrl = (url: string) =>
     url[0] === '#' || isExternalUrl(url) || isDataUrl(url)
@@ -554,6 +566,8 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
         let everyScriptIsAsync = true
         let someScriptsAreAsync = false
         let someScriptsAreDefer = false
+        let hasLeadingIgnoredModule = false
+        let firstScriptEnd: number | undefined
 
         const assetUrlsPromises: Promise<void>[] = []
 
@@ -594,6 +608,14 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
               getScriptInfo(node)
 
             if (isIgnored) {
+              if (
+                firstScriptEnd === undefined &&
+                isModule &&
+                !isAsync &&
+                isActiveScript(node)
+              ) {
+                hasLeadingIgnoredModule = true
+              }
               removeViteIgnoreAttr(s, node.sourceCodeLocation!)
             } else {
               const url = src && src.value
@@ -652,6 +674,19 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
                   })
                   js += `\nimport ${JSON.stringify(`${id}?html-proxy&index=${inlineModuleIndex}.js`)}`
                   shouldRemove = true
+                }
+
+                if (
+                  shouldRemove &&
+                  !isAsync &&
+                  firstScriptEnd === undefined &&
+                  // Inline SVG modules can run, but the generated script uses
+                  // HTML's src attribute and needs an HTML insertion point.
+                  String(node.namespaceURI) ===
+                    'http://www.w3.org/1999/xhtml' &&
+                  isActiveScript(node)
+                ) {
+                  firstScriptEnd = node.sourceCodeLocation!.endOffset
                 }
 
                 everyScriptIsAsync &&= isAsync
@@ -846,7 +881,15 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
           }
         }
 
-        processedHtml(this).set(id, s.toString())
+        // Don't hoist the entry across an earlier vite-ignore module. Locate
+        // the first removed script after all asset rewrites have run.
+        processedHtml(this).set(id, {
+          html: s.toString(),
+          scriptOffset:
+            hasLeadingIgnoredModule && firstScriptEnd !== undefined
+              ? s.slice(0, firstScriptEnd).length
+              : undefined,
+        })
 
         // inject module preload polyfill only when configured and needed
         const { modulePreload } = this.environment.config.build
@@ -983,7 +1026,9 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
             chunk.type === 'asset' && chunk.names.includes(sharedCssBundleName),
         ) as OutputAsset | undefined)
 
-      for (const [normalizedId, html] of processedHtml(this)) {
+      for (const [normalizedId, { html, scriptOffset }] of processedHtml(
+        this,
+      )) {
         const relativeUrlPath = normalizePath(
           path.relative(config.root, normalizedId),
         )
@@ -1043,14 +1088,15 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
 
           // when not inlined, inject <script> for entry and modulepreload its dependencies
           // when inlined, discard entry chunk and inject <script> for everything in post-order
-          let assetTags: HtmlTagDescriptor[]
+          let scriptTags: HtmlTagDescriptor[]
+          const assetTags: HtmlTagDescriptor[] = []
           if (canInlineEntry) {
-            assetTags = imports.map((chunk) =>
+            scriptTags = imports.map((chunk) =>
               toScriptTag(chunk, toOutputAssetFilePath, isAsync),
             )
           } else {
             const { modulePreload } = this.environment.config.build
-            assetTags = [toScriptTag(chunk, toOutputAssetFilePath, isAsync)]
+            scriptTags = [toScriptTag(chunk, toOutputAssetFilePath, isAsync)]
             if (modulePreload !== false) {
               const resolveDependencies =
                 typeof modulePreload === 'object' &&
@@ -1080,6 +1126,14 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
           }
           assetTags.push(...getCssTagsForChunk(chunk, toOutputAssetFilePath))
 
+          if (scriptOffset !== undefined) {
+            result =
+              result.slice(0, scriptOffset) +
+              scriptTags.map((tag) => serializeTag(tag)).join('') +
+              result.slice(scriptOffset)
+          } else {
+            assetTags.unshift(...scriptTags)
+          }
           result = injectToHead(result, assetTags)
         }
 

@@ -11,6 +11,7 @@ const input = {
   main: resolve(dirname, 'index.html'),
   nested: resolve(dirname, 'nested/index.html'),
   scriptAsync: resolve(dirname, 'scriptAsync.html'),
+  scriptIgnored: resolve(dirname, 'scriptIgnored.html'),
   scriptMixed: resolve(dirname, 'scriptMixed.html'),
   emptyAttr: resolve(dirname, 'emptyAttr.html'),
   link: resolve(dirname, 'link.html'),

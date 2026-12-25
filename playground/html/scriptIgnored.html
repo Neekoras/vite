@@ -1,0 +1,15 @@
+<div id="output"></div>
+<svg>
+  <script type="module" vite-ignore>
+    document.querySelector('#output').append('before ')
+  </script>
+  <script type="module">
+    // The generated HTML entry must not be inserted here.
+  </script>
+</svg>
+<script type="module">
+  document.querySelector('#output').append('entry ')
+</script>
+<script type="module" vite-ignore>
+  document.querySelector('#output').append('after')
+</script>

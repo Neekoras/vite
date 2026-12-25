@@ -152,6 +152,11 @@ describe('nested w/ query', () => {
   testPage(true)
 })
 
+test('preserves module order around vite-ignore scripts (#21558)', async () => {
+  await page.goto(viteTestUrl + '/scriptIgnored.html')
+  expect(await page.textContent('#output')).toBe('before entry after')
+})
+
 describe.runIf(isBuild)('build', () => {
   describe('scriptAsync', () => {
     beforeAll(async () => {
